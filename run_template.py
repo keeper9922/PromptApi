@@ -13,7 +13,7 @@ from llm_client import LLMClient, LLMError
 from prompt_library import PromptLibrary, PromptLibraryError, load_params
 from runner import Runner
 
-DEFAULT_PARAMS = "prompt_library/examples/example_laser_maze/params.yaml"
+DEFAULT_PARAMS = "prompt_library/examples/example_coherent/params.yaml"
 
 
 def main():

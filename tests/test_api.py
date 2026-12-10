@@ -17,8 +17,8 @@ from prompt_library import PromptLibrary, PromptLibraryError, load_params
 from runner import Runner
 
 ROOT = Path(__file__).resolve().parent.parent
-PARAMS = ROOT / "prompt_library/examples/example_laser_maze/params.yaml"
-DOCS = ROOT / "prompt_library/examples/example_laser_maze/docs"
+PARAMS = ROOT / "prompt_library/examples/example_coherent/params.yaml"
+DOCS = ROOT / "prompt_library/examples/example_coherent/docs"
 
 
 class FakeResponse:
@@ -169,7 +169,7 @@ class PromptLibraryTest(unittest.TestCase):
     def test_render(self):
         p = self.lib.render("doc_info", self.params, system="Ты технический писатель")
         self.assertEqual([m["role"] for m in p.messages], ["system", "user"])
-        self.assertIn("Лазерный лабиринт", p.text)
+        self.assertIn("Coherent", p.text)
         self.assertNotRegex(p.text, r"\{[A-Z_]+\}")
         self.assertEqual(p.model_params["max_tokens"], 1500)
 
