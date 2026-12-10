@@ -1,0 +1,11 @@
+# секреты
+.env
+# окружение и кэш
+.venv/
+__pycache__/
+*.pyc
+# результаты запусков
+logs/
+outputs/
+.idea/workspace.xml
+.idea/shelf/
