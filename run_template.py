@@ -65,8 +65,8 @@ def main():
             cost = f"{resp.cost:.6f}" if resp.cost is not None else "—"
             print(f"{template_id:<18} {str(resp.finish_reason):<10} {resp.usage.prompt_tokens:>6} "
                   f"{resp.usage.completion_tokens:>6} {cost:>10} {resp.latency_s:>6}  {check}")
-            if r.truncated:
-                print(f"{'':<18} ответ обрезан по max_tokens — увеличьте --max-tokens")
+            for w in resp.warnings:
+                print(f"{'':<18} внимание: {w}")
             if c.get("hallucinations"):
                 print(f"{'':<18} лишнее: {', '.join(c['hallucinations'])}")
         print(f"\nИтого: {len(ids)} запусков, проверку прошли {ok}, стоимость {total_cost:.6f} $")

@@ -26,7 +26,13 @@ providers:
     kind: openai
     base_url: https://openrouter.ai/api/v1
     key_env: OPENROUTER_API_KEY
-    default_model: meta-llama/llama-3.3-70b-instruct:free
+    # бесплатная модель; openrouter/free выбирает модель случайно, и результаты
+    # не воспроизводятся
+    default_model: nvidia/nemotron-3.5-super-vl:free
+    # рассуждающие модели тратят max_tokens на скрытое рассуждение и могут вернуть
+    # пустой content; для генерации документации рассуждение отключается
+    extra_body:
+      reasoning: {enabled: false}
     headers:
       X-Title: PromptApi
     prices: {}        # модели с суффиксом :free считаются бесплатными

@@ -77,6 +77,7 @@ class Usage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
+    reasoning_tokens: int = 0     # часть completion_tokens, ушедшая на скрытое рассуждение
 
 
 @dataclass
@@ -92,6 +93,7 @@ class LLMResponse:
     request_id: str | None = None
     attempts: int = 1
     ignored_params: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
     raw: dict = field(default_factory=dict, repr=False)
 
     def to_dict(self, with_raw=False):
@@ -164,6 +166,12 @@ class LLMClient:
             self._log(messages, params, error=e, latency=time.perf_counter() - started)
             raise
         response.latency_s = round(time.perf_counter() - started, 3)
+        if response.finish_reason in ("length", "max_tokens"):
+            response.warnings.append("ответ обрезан по max_tokens")
+        if not response.text.strip():
+            response.warnings.append(
+                f"пустой ответ: {response.usage.reasoning_tokens} токенов ушло на рассуждение"
+                if response.usage.reasoning_tokens else "пустой ответ")
         response.cost = calc_cost(self.config.get("prices", {}), response.model, response.usage)
         self._log(messages, params, response=response)
         return response
@@ -180,7 +188,8 @@ class LLMClient:
         url = f"{self.base_url.rstrip('/')}/chat/completions"
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json",
                    **self.config.get("headers", {})}
-        body = {"model": self.model, "messages": messages, **params}
+        # extra_body из providers.yaml (например, настройка reasoning у OpenRouter)
+        body = {"model": self.model, "messages": messages, **self.config.get("extra_body", {}), **params}
 
         for attempt in range(1, self.max_retries + 2):
             try:
@@ -201,7 +210,8 @@ class LLMClient:
         choice = data["choices"][0]
         u = data.get("usage") or {}
         usage = Usage(u.get("prompt_tokens", 0), u.get("completion_tokens", 0),
-                      u.get("total_tokens", u.get("prompt_tokens", 0) + u.get("completion_tokens", 0)))
+                      u.get("total_tokens", u.get("prompt_tokens", 0) + u.get("completion_tokens", 0)),
+                      (u.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0)
         return LLMResponse(text=choice["message"].get("content") or "", provider=self.provider,
                            model=data.get("model", self.model), finish_reason=choice.get("finish_reason"),
                            usage=usage, cost=None, latency_s=0.0, request_id=data.get("id"),

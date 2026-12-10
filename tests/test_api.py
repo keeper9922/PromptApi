@@ -68,6 +68,14 @@ class OpenAICompatibleTest(unittest.TestCase):
         # (150 * 0.00015 + 420 * 0.0006) / 1000
         self.assertAlmostEqual(r.cost, 0.0002745)
 
+    def test_reasoning_ate_max_tokens(self):
+        resp = ok("", "length")
+        resp._data["usage"]["completion_tokens_details"] = {"reasoning_tokens": 420}
+        r = client(FakeSession(resp)).complete("x")
+        self.assertEqual(r.usage.reasoning_tokens, 420)
+        self.assertIn("ответ обрезан по max_tokens", r.warnings)
+        self.assertTrue(any("рассуждение" in w for w in r.warnings))
+
     def test_auth_error_not_retried(self):
         s = FakeSession(FakeResponse(401, {"error": {"message": "bad key"}}))
         with self.assertRaises(AuthError):

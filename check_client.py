@@ -38,8 +38,10 @@ def main():
     for key in ("provider", "model", "request_id", "finish_reason", "latency_s", "attempts"):
         print(f"{key:<15} {getattr(r, key)}")
     print(f"{'usage':<15} prompt={r.usage.prompt_tokens}, completion={r.usage.completion_tokens}, "
-          f"total={r.usage.total_tokens}")
+          f"total={r.usage.total_tokens}, reasoning={r.usage.reasoning_tokens}")
     print(f"{'cost, USD':<15} {r.cost if r.cost is not None else 'нет тарифа в providers.yaml'}")
+    for w in r.warnings:
+        print(f"{'warning':<15} {w}")
     if r.ignored_params:
         print(f"{'ignored':<15} {', '.join(r.ignored_params)}")
     return 0
