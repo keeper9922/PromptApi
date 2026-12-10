@@ -17,6 +17,7 @@ PromptApi/
 ├── run_template.py     # тестовый запуск шаблонов библиотеки
 ├── prompt_library/     # подмодуль: библиотека промптов из ЛР2
 ├── tests/test_api.py   # юнит-тесты без сети
+├── results/            # результаты реальных запусков: таблицы, ответы, журнал
 ├── requirements.txt
 ├── .env.example        # образец .env (сам .env в git не попадает)
 ├── outputs/            # ответы моделей (создаётся при запуске, в git не попадает)
@@ -80,8 +81,11 @@ chat.send("А угол отражения?")            # история пер�
   ошибках сети запрос повторяется с экспоненциальной задержкой и учётом
   `Retry-After`.
 - **Ответ.** `LLMResponse`: `text`, `provider`, `model`, `finish_reason`,
-  `usage` (prompt/completion/total), `cost`, `latency_s`, `request_id`,
-  `attempts`, `raw`.
+  `usage` (prompt/completion/total/reasoning), `cost`, `latency_s`,
+  `request_id`, `attempts`, `warnings` (обрезанный или пустой ответ), `raw`.
+  Рассуждающие модели могут потратить весь `max_tokens` на скрытое
+  рассуждение и вернуть пустой текст. Для OpenRouter рассуждение
+  отключается через `extra_body` в `providers.yaml`.
 - **Стоимость.** `cost = (input_tokens × price_input + output_tokens × price_output) / 1000`,
   тарифы за 1000 токенов берутся из `providers.yaml`. Если тарифа для модели
   нет, `cost = None`, а модели OpenRouter с суффиксом `:free` считаются
@@ -136,6 +140,13 @@ python run_template.py --all --provider mock
 
 Параметры проекта по умолчанию берутся из
 `prompt_library/examples/example_laser_maze/params.yaml` (`--params` задаёт другой файл).
+
+## Результаты реальных запусков
+
+Проверочный вызов и запуск всех 9 шаблонов через OpenRouter (бесплатная
+модель `nvidia/nemotron-3.5-super-vl:free`) описаны в
+[results/README.md](results/README.md): 6 из 9 ответов прошли автоматическую
+проверку, разбор провалов там же.
 
 ## Тесты
 
