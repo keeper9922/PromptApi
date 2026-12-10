@@ -1,0 +1,3 @@
+[submodule "prompt_library"]
+	path = prompt_library
+	url = https://github.com/keeper9922/PromptLibraryGen.git
