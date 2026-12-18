@@ -126,27 +126,70 @@ result.response.text, result.checks, result.output_path
 `Runner` берёт `temperature` и `max_tokens` из раздела `model` шаблона
 (их можно переопределить), вызывает API, сохраняет ответ с метаданными в
 `outputs/` и проверяет его по тестовому сценарию библиотеки
-`tests/test_<id>.yaml`: заголовки, полнота, галлюцинации, объём. Если ответ
-обрезан по `max_tokens`, это отмечается отдельно.
+`tests/test_<id>.yaml`. Метрики считает функция `check_output` из
+`prompt_library/promptlib.py`, то есть ответ из API оценивается теми же
+правилами, что и ручной ответ в ЛР2 (`promptlib.py test`): заголовки, блоки
+кода (`code_blocks`) и точное число элементов (`count`), полнота
+(`must_contain`), галлюцинации (`must_not_contain`), объём (`max_words`).
+Тест, написанный для другой версии шаблона, не применяется. Если ответ обрезан
+по `max_tokens`, это отмечается отдельно.
 
-Тестовый запуск шаблонов из ЛР2:
+## Прогон всех шаблонов библиотеки через API
+
+Одна команда запускает все 9 шаблонов из `prompt_library/registry.yaml` с
+параметрами `prompt_library/examples/example_coherent/params.yaml`, проверяет
+каждый ответ по тестам ЛР2 и сохраняет таблицу:
+
+```bash
+python run_template.py --all --report results/RESULTS.md
+```
+
+Провайдер и модель берутся из `.env` (`LLM_PROVIDER`, `LLM_MODEL`), их можно
+задать прямо в команде:
+
+```bash
+python run_template.py --all --provider openrouter --model nvidia/nemotron-3.5-super-vl:free --report results/RESULTS.md
+python run_template.py --all --provider anthropic --model claude-sonnet-5-5 --report results/RESULTS.md
+python run_template.py --all --provider mock --report results/RESULTS.md   # без сети и ключа
+```
+
+| Параметр | Назначение |
+|---|---|
+| `--all` | все шаблоны манифеста (или перечислить ID: `doc_info doc_faq`) |
+| `--provider`, `--model` | провайдер из `providers.yaml` и модель |
+| `--params` | другой файл параметров проекта |
+| `--temperature`, `--max-tokens`, `--top-p` | переопределить значения из шаблона для всех шаблонов |
+| `--report` | таблица Markdown: токены, стоимость, время, метрики, итог |
+| `--dry-run` | только показать собранные промпты, без вызова API |
+| `--list` | список шаблонов |
+
+Результат: в консоли строка на каждый шаблон, ответы с метаданными в
+`outputs/`, журнал вызовов в `logs/calls.jsonl`, таблица в файле из
+`--report`. Ошибка API на одном шаблоне не останавливает прогон: шаблон
+попадает в таблицу со статусом ERROR, его можно перезапустить отдельно
+(`python run_template.py doc_faq --provider ...`).
+
+`max_tokens` в шаблонах рассчитан на сжатый ответ. Русский текст занимает
+больше токенов, чем английский, поэтому если в таблице появляется
+`finish = length` и «(обрезан)», увеличьте лимит: `--max-tokens 4000`.
+
+Другие примеры:
 
 ```bash
 python run_template.py --list
 python run_template.py doc_info --dry-run               # промпт без вызова API
-python run_template.py doc_info doc_faq                 # провайдер из .env
-python run_template.py --all --provider mock
+python run_template.py doc_info doc_faq                 # два шаблона, провайдер из .env
 ```
-
-Параметры проекта по умолчанию берутся из
-`prompt_library/examples/example_laser_maze/params.yaml` (`--params` задаёт другой файл).
 
 ## Результаты реальных запусков
 
 Проверочный вызов и запуск всех 9 шаблонов через OpenRouter (бесплатная
 модель `nvidia/nemotron-3.5-super-vl:free`) описаны в
 [results/README.md](results/README.md): 6 из 9 ответов прошли автоматическую
-проверку, разбор провалов там же.
+проверку, разбор провалов там же. Этот прогон сделан 2026-12-10 на версии
+библиотеки 1.0.0 с прежним примером («Лазерный лабиринт») и прежними тестами.
+Для текущей версии библиотеки (1.1.0, пример Coherent) прогон нужно повторить
+командой из раздела выше.
 
 ## Тесты
 
@@ -157,7 +200,9 @@ python -m unittest -v
 Тесты работают без сети и ключей: HTTP-сессия и SDK подменяются заглушками.
 Проверяются формирование запроса, разбор ответа, стоимость, повторы при 429,
 ошибки 400/401 и ошибки сети, журнал, адаптер Anthropic, обрезка истории,
-загрузка и рендеринг шаблонов, а также `Runner`.
+загрузка и рендеринг шаблонов, а также `Runner`. Отдельный набор сверяет
+`Runner.check` с `promptlib.py test` из ЛР2 на всех ответах библиотеки:
+вердикты PASS/FAIL должны совпадать.
 
 ## Контрольные вопросы
 

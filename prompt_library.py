@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 from dataclasses import dataclass, field
@@ -119,6 +120,18 @@ class PromptLibrary:
             raise PromptLibraryError(f"{template_id}: плейсхолдеры без описания: {sorted(undeclared)}")
         self._cache[template_id] = template
         return template
+
+    def checker(self):
+        """Функция check_output из promptlib.py библиотеки ЛР2 (метрики ответа)."""
+        if not hasattr(self, "_checker"):
+            path = self.path / "promptlib.py"
+            if not path.is_file():
+                raise PromptLibraryError(f"Не найден {path}: нечем проверять ответы")
+            spec = importlib.util.spec_from_file_location("promptlib", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            self._checker = module.check_output
+        return self._checker
 
     def render(self, template_id, params, system=None):
         """Подставляет параметры и возвращает сообщения для API и параметры модели."""

@@ -65,28 +65,34 @@ class Runner:
         return [self.run(t, params, **kwargs) for t in template_ids]
 
     def check(self, template_id, text):
-        """Проверка ответа по первому сценарию tests/test_<id>.yaml библиотеки."""
+        """Проверка ответа по сценарию tests/test_<id>.yaml библиотеки ЛР2.
+
+        Метрики считает check_output из promptlib.py самой библиотеки, поэтому
+        ответ из API оценивается так же, как ручной ответ в ЛР2: заголовки,
+        блоки кода и count, полнота, галлюцинации, объём. Тест, написанный для
+        другой версии шаблона, не применяется.
+        """
         test_path = self.library.path / "tests" / f"test_{template_id}.yaml"
         if not test_path.is_file():
             return {}
-        expect = load_yaml(test_path)["cases"][0]["expect"]
-        lines = {line.strip() for line in text.splitlines()}
-        low = text.casefold()
-        headings = expect.get("headings", [])
-        must = expect.get("must_contain", [])
-        words = len(re.findall(r"\w+", text))
-        result = {
-            "headings": f"{sum(h in lines for h in headings)}/{len(headings)}",
-            "coverage": f"{sum(s.casefold() in low for s in must)}/{len(must)}",
-            "hallucinations": [s for s in expect.get("must_not_contain", []) if s.casefold() in low],
+        spec = load_yaml(test_path)
+        version = str(spec.get("template_version", ""))
+        current = self.library.load(template_id).version
+        if version and version != current:
+            return {"passed": False, "error": f"тест для версии {version}, шаблон {current}"}
+        m = self.library.checker()(text, spec["cases"][0]["expect"])
+        (f_ok, f_all, blocks_ok), (c_ok, c_all) = m["format"], m["coverage"]
+        words, max_words = m["words"]
+        return {
+            "headings": f"{f_ok}/{f_all}" if f_all else "-",
+            "blocks_ok": blocks_ok,
+            "coverage": f"{c_ok}/{c_all}",
+            "hallucinations": m["hallucinations"],
             "words": words,
-            "max_words": expect.get("max_words"),
+            "max_words": max_words,
+            "passed": (f_ok == f_all and blocks_ok and c_ok == c_all and not m["hallucinations"]
+                       and (max_words is None or words <= max_words)),
         }
-        result["passed"] = (all(h in lines for h in headings)
-                            and all(s.casefold() in low for s in must)
-                            and not result["hallucinations"]
-                            and (result["max_words"] is None or words <= result["max_words"]))
-        return result
 
     def _save(self, result, generation):
         r = result.response

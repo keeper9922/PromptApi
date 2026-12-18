@@ -2,6 +2,7 @@
 
     python -m unittest -v
 """
+import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,6 +16,7 @@ from llm_client import (AuthError, BadRequestError, ConfigError, Conversation, L
                         LLMConnectionError, RateLimitError, Usage, calc_cost)
 from prompt_library import PromptLibrary, PromptLibraryError, load_params
 from runner import Runner
+import run_template
 
 ROOT = Path(__file__).resolve().parent.parent
 PARAMS = ROOT / "prompt_library/examples/example_coherent/params.yaml"
@@ -202,3 +204,53 @@ class RunnerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LibraryConsistencyTest(unittest.TestCase):
+    """Runner оценивает ответ так же, как promptlib.py test в ЛР2."""
+
+    def setUp(self):
+        self.lib = PromptLibrary()
+        spec = importlib.util.spec_from_file_location("promptlib", self.lib.path / "promptlib.py")
+        self.promptlib = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.promptlib)
+        self.runner = Runner(LLMClient("mock", log_path=None), self.lib)
+
+    def test_same_verdict_as_lr2(self):
+        rows = {row[0]: row[-1] for row in self.promptlib.run_tests(self.lib.path / "tests")}
+        self.assertEqual(len(rows), len(self.lib.list_templates()))
+        for test_path in sorted((self.lib.path / "tests").glob("test_*.yaml")):
+            case = self.promptlib.load_yaml(test_path)["cases"][0]
+            template_id = test_path.stem.removeprefix("test_")
+            text = (test_path.parent / case["output_file"]).read_text(encoding="utf-8")
+            with self.subTest(template_id):
+                checks = self.runner.check(template_id, text)
+                self.assertEqual("PASS" if checks["passed"] else "FAIL", rows[template_id], checks)
+
+    def test_code_blocks_and_count(self):
+        faq = (DOCS / "faq.md").read_text(encoding="utf-8")
+        self.assertTrue(self.runner.check("doc_faq", faq)["blocks_ok"])
+        extra = faq + "\n### Лишний вопрос?\nОтвет.\n"          # count {"### ": 8} нарушен
+        self.assertFalse(self.runner.check("doc_faq", extra)["passed"])
+        arch = (DOCS / "architecture.md").read_text(encoding="utf-8").replace("```mermaid", "```")
+        self.assertFalse(self.runner.check("doc_architecture", arch)["blocks_ok"])
+
+    def test_test_for_other_version_is_not_applied(self):
+        with mock.patch.object(self.lib.load("doc_faq"), "version", "2.0.0"):
+            checks = self.runner.check("doc_faq", "текст")
+        self.assertFalse(checks["passed"])
+        self.assertIn("версии 1.0.0", checks["error"])
+
+    def test_report(self):
+        answer = (DOCS / "about.md").read_text(encoding="utf-8")
+        fake = LLMClient("openai", api_key="k", log_path=None, session=FakeSession(ok(answer)))
+        with tempfile.TemporaryDirectory() as d:
+            runner = Runner(fake, self.lib, output_dir=d)
+            results = [runner.run("doc_info", load_params(PARAMS)), ("doc_faq", "RateLimitError: 429")]
+            path = Path(d) / "RESULTS.md"
+            run_template.write_report(path, runner, results, PARAMS)
+            text = path.read_text(encoding="utf-8")
+        self.assertIn("| doc_info | 1.0.0 | stop |", text)
+        self.assertIn("| PASS |", text)
+        self.assertIn("RateLimitError: 429 | | | | ERROR |", text)
+        self.assertIn("Пройдено: 1 из 2", text)
