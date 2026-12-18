@@ -17,10 +17,9 @@ PromptApi/
 ├── run_template.py     # тестовый запуск шаблонов библиотеки
 ├── prompt_library/     # подмодуль: библиотека промптов из ЛР2
 ├── tests/test_api.py   # юнит-тесты без сети
-├── results/            # результаты реальных запусков: таблицы, ответы, журнал
+├── results/            # прогоны: run_<дата>_<время>-<мс>/ с ответами, RESULTS.md, calls.jsonl
 ├── requirements.txt
 ├── .env.example        # образец .env (сам .env в git не попадает)
-├── outputs/            # ответы моделей (создаётся при запуске, в git не попадает)
 └── logs/calls.jsonl    # журнал метаданных вызовов (в git не попадает)
 ```
 
@@ -125,7 +124,7 @@ result.response.text, result.checks, result.output_path
 `format`, `constraints`) и подставляет их в плейсхолдеры `{VARIABLE_NAME}`.
 `Runner` берёт `temperature` и `max_tokens` из раздела `model` шаблона
 (их можно переопределить), вызывает API, сохраняет ответ с метаданными в
-`outputs/` и проверяет его по тестовому сценарию библиотеки
+`results/` и проверяет его по тестовому сценарию библиотеки
 `tests/test_<id>.yaml`. Метрики считает функция `check_output` из
 `prompt_library/promptlib.py`, то есть ответ из API оценивается теми же
 правилами, что и ручной ответ в ЛР2 (`promptlib.py test`): заголовки, блоки
@@ -141,16 +140,16 @@ result.response.text, result.checks, result.output_path
 каждый ответ по тестам ЛР2 и сохраняет таблицу:
 
 ```bash
-python run_template.py --all --report results/RESULTS.md
+python run_template.py --all
 ```
 
 Провайдер и модель берутся из `.env` (`LLM_PROVIDER`, `LLM_MODEL`), их можно
 задать прямо в команде:
 
 ```bash
-python run_template.py --all --provider openrouter --model nvidia/nemotron-3.5-super-vl:free --report results/RESULTS.md
-python run_template.py --all --provider anthropic --model claude-sonnet-5-5 --report results/RESULTS.md
-python run_template.py --all --provider mock --report results/RESULTS.md   # без сети и ключа
+python run_template.py --all --provider openrouter --model nvidia/nemotron-3.5-super-vl:free
+python run_template.py --all --provider anthropic --model claude-sonnet-5-5
+python run_template.py --all --provider mock   # без сети и ключа
 ```
 
 | Параметр | Назначение |
@@ -159,15 +158,26 @@ python run_template.py --all --provider mock --report results/RESULTS.md   # б�
 | `--provider`, `--model` | провайдер из `providers.yaml` и модель |
 | `--params` | другой файл параметров проекта |
 | `--temperature`, `--max-tokens`, `--top-p` | переопределить значения из шаблона для всех шаблонов |
-| `--report` | таблица Markdown: токены, стоимость, время, метрики, итог |
+| `--results-dir` | куда складывать папки прогонов (по умолчанию `results/`) |
+| `--report` | дополнительно сохранить таблицу ещё в один файл |
 | `--dry-run` | только показать собранные промпты, без вызова API |
 | `--list` | список шаблонов |
 
-Результат: в консоли строка на каждый шаблон, ответы с метаданными в
-`outputs/`, журнал вызовов в `logs/calls.jsonl`, таблица в файле из
-`--report`. Ошибка API на одном шаблоне не останавливает прогон: шаблон
-попадает в таблицу со статусом ERROR, его можно перезапустить отдельно
-(`python run_template.py doc_faq --provider ...`).
+Каждый прогон сохраняется в отдельную папку с датой и временем запуска до
+миллисекунд:
+
+```text
+results/run_2026-12-18_10-08-53-797/
+├── RESULTS.md                                         # таблица: токены, стоимость, время, метрики, итог
+├── calls.jsonl                                        # журнал вызовов API этого прогона
+├── doc_info_<модель>_2026-12-18_10-08-53-808.md       # ответ с метаданными в заголовке
+└── doc_faq_<модель>_2026-12-18_10-08-53-812.md
+```
+
+В консоль выводится строка на каждый шаблон, общий журнал всех вызовов
+ведётся в `logs/calls.jsonl`. Ошибка API на одном шаблоне не останавливает
+прогон: шаблон попадает в таблицу со статусом ERROR, его можно перезапустить
+отдельно (`python run_template.py doc_faq --provider ...`).
 
 `max_tokens` в шаблонах рассчитан на сжатый ответ. Русский текст занимает
 больше токенов, чем английский, поэтому если в таблице появляется
@@ -189,7 +199,7 @@ python run_template.py doc_info doc_faq                 # два шаблона,
 проверку, разбор провалов там же. Этот прогон сделан 2026-12-10 на версии
 библиотеки 1.0.0 с прежним примером («Лазерный лабиринт») и прежними тестами.
 Для текущей версии библиотеки (1.1.0, пример Coherent) прогон нужно повторить
-командой из раздела выше.
+командой из раздела выше: результаты появятся в `results/run_<дата>_<время>-<мс>/`.
 
 ## Тесты
 
@@ -258,4 +268,4 @@ Messages API, но системный промпт передаётся отде
 воспроизводить и сравнивать результаты (модель, параметры, версия шаблона,
 хеш промпта) при регрессионном и A/B-тестировании промптов; проводить аудит
 использования. Здесь метаданные пишутся в `logs/calls.jsonl` и в заголовок
-каждого файла из `outputs/`.
+каждого файла ответа в `results/run_*/`.

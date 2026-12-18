@@ -4,7 +4,10 @@
     python run_template.py doc_info
     python run_template.py doc_info doc_faq --provider openrouter --model <id>
     python run_template.py --all --provider mock
-    python run_template.py --all --provider openrouter --report results/RESULTS.md
+    python run_template.py --all --provider openrouter
+
+Каждый прогон сохраняется в results/run_<дата>_<время>-<мс>/: ответы,
+таблица RESULTS.md и журнал вызовов calls.jsonl этого прогона.
     python run_template.py doc_info --dry-run          # только показать промпт
 """
 import argparse
@@ -14,7 +17,7 @@ from pathlib import Path
 
 from llm_client import LLMClient, LLMError
 from prompt_library import PromptLibrary, PromptLibraryError, load_params
-from runner import Runner
+from runner import ROOT, Runner, timestamp
 
 DEFAULT_PARAMS = "prompt_library/examples/example_coherent/params.yaml"
 
@@ -33,7 +36,9 @@ def main():
     parser.add_argument("--temperature", type=float)
     parser.add_argument("--max-tokens", type=int)
     parser.add_argument("--top-p", type=float)
-    parser.add_argument("--report", help="сохранить таблицу результатов в Markdown")
+    parser.add_argument("--results-dir", default=str(ROOT / "results"),
+                        help="куда складывать папки прогонов (по умолчанию results/)")
+    parser.add_argument("--report", help="дополнительно сохранить таблицу в этот файл")
     args = parser.parse_args()
 
     try:
@@ -54,8 +59,12 @@ def main():
                 print(f"===== {template_id} {prompt.template_version} {prompt.model_params}\n{prompt.text}\n")
             return 0
 
-        runner = Runner(LLMClient(provider=args.provider, model=args.model), library)
-        print(f"Провайдер: {runner.client.provider}, модель: {runner.client.model}\n")
+        run_dir = Path(args.results_dir) / f"run_{timestamp()}"
+        runner = Runner(LLMClient(provider=args.provider, model=args.model), library, output_dir=run_dir)
+        log = runner.client.log_path
+        log_start = log.stat().st_size if log and log.is_file() else 0
+        print(f"Провайдер: {runner.client.provider}, модель: {runner.client.model}")
+        print(f"Папка прогона: {run_dir}\n")
         print(f"{'шаблон':<18} {'finish':<10} {'in':>6} {'out':>6} {'cost $':>10} {'сек':>6}  проверка")
         total_cost, ok, rows = 0.0, 0, []
         for template_id in ids:
@@ -77,13 +86,17 @@ def main():
             if c.get("hallucinations"):
                 print(f"{'':<18} лишнее: {', '.join(c['hallucinations'])}")
             rows.append(r)
-        if args.report:
-            write_report(args.report, runner, rows, args.params)
-            print(f"Таблица: {args.report}")
+        for report in [run_dir / "RESULTS.md", *([args.report] if args.report else [])]:
+            write_report(report, runner, rows, args.params)
+        if log and log.is_file():            # записи журнала только этого прогона
+            with open(log, "rb") as f:
+                f.seek(log_start)
+                (run_dir / "calls.jsonl").write_bytes(f.read())
+        print(f"Таблица: {run_dir / 'RESULTS.md'}")
         if len(rows) > len([r for r in rows if not isinstance(r, tuple)]):
             print("Есть ошибки API: повторите эти шаблоны отдельно")
         print(f"\nИтого: {len(ids)} запусков, проверку прошли {ok}, стоимость {total_cost:.6f} $")
-        print(f"Ответы: {runner.output_dir}, журнал: {runner.client.log_path}")
+        print(f"Ответы: {run_dir}, общий журнал: {log}")
     except (LLMError, PromptLibraryError) as e:
         print(f"Ошибка {type(e).__name__}: {e}", file=sys.stderr)
         return 1
@@ -130,7 +143,7 @@ def write_report(path, runner, results, params_path):
     done = [r for r in results if not isinstance(r, tuple)]
     total = sum(r.response.cost or 0 for r in done)
     lines += ["", f"Пройдено: {sum(r.passed for r in done)} из {len(results)}, "
-                  f"стоимость {total:.6f} $. Ответы: `{runner.output_dir}`."]
+                  f"стоимость {total:.6f} $. Ответы: `{Path(runner.output_dir).name}/`."]
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
 

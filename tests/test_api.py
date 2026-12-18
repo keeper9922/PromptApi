@@ -194,6 +194,8 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual(fake.session.calls[0]["json"]["temperature"], 0.3)   # из шаблона
             self.assertEqual(fake.session.calls[0]["json"]["max_tokens"], 900)    # переопределено
             self.assertIn('"template": "doc_info"', r.output_path.read_text(encoding="utf-8"))
+            self.assertRegex(r.output_path.name,
+                             r"^doc_info_gpt-4o-mini_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d-\d{3}\.md$")
 
     def test_truncated_flag(self):
         fake = LLMClient("openai", api_key="k", log_path=None, session=FakeSession(ok("...", "length")))

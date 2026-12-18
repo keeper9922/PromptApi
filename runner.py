@@ -2,7 +2,7 @@
 
 Runner связывает PromptLibrary и LLMClient: рендерит шаблон, берёт
 рекомендуемые параметры модели из шаблона (их можно переопределить),
-вызывает API, сохраняет ответ с метаданными в outputs/ и, если в
+вызывает API, сохраняет ответ с метаданными в results/ и, если в
 библиотеке есть тестовый сценарий, проверяет ответ по его ожиданиям.
 """
 from __future__ import annotations
@@ -18,6 +18,11 @@ from prompt_library import PromptLibrary, RenderedPrompt, load_yaml
 
 ROOT = Path(__file__).resolve().parent
 TRUNCATED = {"length", "max_tokens"}
+
+
+def timestamp():
+    """Текущие дата и время с миллисекундами: 2026-12-18_09-47-05-123."""
+    return datetime.now().strftime("%Y-%m-%d_%H-%M-%S-%f")[:-3]
 
 
 @dataclass
@@ -39,7 +44,7 @@ class RunResult:
 
 
 class Runner:
-    def __init__(self, client=None, library=None, output_dir=ROOT / "outputs", system=None):
+    def __init__(self, client=None, library=None, output_dir=ROOT / "results", system=None):
         self.client = client or LLMClient()
         self.library = library or PromptLibrary()
         self.output_dir = Path(output_dir)
@@ -96,13 +101,13 @@ class Runner:
 
     def _save(self, result, generation):
         r = result.response
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         model = re.sub(r"[^\w.-]+", "_", r.model)
-        path = self.output_dir / f"{result.template_id}_{model}_{stamp}.md"
+        path = self.output_dir / f"{result.template_id}_{model}_{timestamp()}.md"
         meta = {
             "template": result.template_id, "template_version": result.template_version,
             "provider": r.provider, "model": r.model, "generation": generation,
             "finish_reason": r.finish_reason, "usage": r.usage.__dict__, "cost_usd": r.cost,
+            "saved_at": datetime.now().isoformat(timespec="milliseconds"),
             "latency_s": r.latency_s, "request_id": r.request_id, "checks": result.checks,
         }
         path.parent.mkdir(parents=True, exist_ok=True)
