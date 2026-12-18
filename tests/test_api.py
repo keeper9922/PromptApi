@@ -16,6 +16,7 @@ from llm_client import (AuthError, BadRequestError, ConfigError, Conversation, L
                         LLMConnectionError, RateLimitError, Usage, calc_cost)
 from prompt_library import PromptLibrary, PromptLibraryError, load_params
 from runner import Runner
+import collect_answers
 import run_template
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -256,3 +257,22 @@ class LibraryConsistencyTest(unittest.TestCase):
         self.assertIn("| PASS |", text)
         self.assertIn("RateLimitError: 429 | | | | ERROR |", text)
         self.assertIn("Пройдено: 1 из 2", text)
+
+
+class CollectAnswersTest(unittest.TestCase):
+    def test_collect(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "doc_info_m_1.md").write_text('<!--\n{"template": "doc_info"}\n-->\n\n# Игра\n## Назначение\nТекст',
+                                               encoding="utf-8")
+            (d / "doc_faq_m_2.md").write_text("```python\n# не заголовок", encoding="utf-8")  # обрезан
+            (d / "RESULTS.md").write_text("| таблица |", encoding="utf-8")
+            out, files = collect_answers.collect(d)
+            self.assertEqual([p.name for p in files], ["doc_faq_m_2.md", "doc_info_m_1.md"])
+            text = out.read_text(encoding="utf-8")
+            self.assertIn("# doc_info_m_1.md\n\n## Игра\n### Назначение", text)
+            self.assertIn("```python\n# не заголовок\n```", text)   # блок закрыт, строка не сдвинута
+            self.assertNotIn("template", text)                        # метаданные убраны
+            self.assertNotIn("таблица", text)
+            _, again = collect_answers.collect(d)                      # ALL_ANSWERS.md не попадает в сборку
+            self.assertEqual(len(again), 2)

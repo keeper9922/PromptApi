@@ -15,6 +15,7 @@ PromptApi/
 ├── prompt_library.py   # список шаблонов, загрузка по ID, рендеринг (п. 4)
 ├── runner.py           # запуск шаблонов через API, сохранение и проверка ответа
 ├── run_template.py     # тестовый запуск шаблонов библиотеки
+├── collect_answers.py  # сборка ответов из папки в один Markdown
 ├── prompt_library/     # подмодуль: библиотека промптов из ЛР2
 ├── tests/test_api.py   # юнит-тесты без сети
 ├── results/            # прогоны: run_<дата>_<время>-<мс>/ с ответами, RESULTS.md, calls.jsonl
@@ -178,6 +179,21 @@ results/run_2026-12-18_10-08-53-797/
 ведётся в `logs/calls.jsonl`. Ошибка API на одном шаблоне не останавливает
 прогон: шаблон попадает в таблицу со статусом ERROR, его можно перезапустить
 отдельно (`python run_template.py doc_faq --provider ...`).
+
+### Сборка ответов в один файл
+
+`collect_answers.py` склеивает все ответы `*.md` из папки в один Markdown.
+Перед каждым ответом ставится заголовок `# <имя файла>`, заголовки самих
+ответов сдвигаются на уровень ниже, блок метаданных `<!-- ... -->` убирается
+(оставить: `--with-meta`). `RESULTS.md` в сборку не попадает.
+
+```bash
+python collect_answers.py results/run_2026-12-18_10-08-53-797
+python collect_answers.py results/run_2026-12-18_10-08-53-797 -o answers.md
+python collect_answers.py prompt_library/examples/example_coherent/docs -o docs_all.md
+```
+
+По умолчанию результат сохраняется в `ALL_ANSWERS.md` в той же папке.
 
 `max_tokens` в шаблонах рассчитан на сжатый ответ. Русский текст занимает
 больше токенов, чем английский, поэтому если в таблице появляется
